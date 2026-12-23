@@ -1,0 +1,53 @@
+resource "aws_security_group" "this" {
+  name   = "ecs-fargate-sg"
+  vpc_id = data.aws_vpc.default.id
+
+  ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = local.tags
+}
+
+resource "aws_ecs_task_definition" "service" {
+  family                   = "service"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 2048
+  memory                   = 4096
+
+  container_definitions = jsonencode([
+    {
+      name         = "first"
+      image        = "docker.io/wordpress:latest"
+      essential    = true
+      portMappings = [{ containerPort = 80, hostPort = 80 }]
+    }
+  ])
+
+  tags = local.tags
+}
+
+resource "aws_ecs_service" "this" {
+  name            = "wordpress-service"
+  cluster         = var.cluster
+  task_definition = aws_ecs_task_definition.service.arn
+  desired_count   = 1
+  launch_type     = "FARGATE"
+
+  network_configuration {
+    subnets          = data.aws_subnets.default.ids
+    assign_public_ip = true
+    security_groups  = [aws_security_group.this.id]
+  }
+}
